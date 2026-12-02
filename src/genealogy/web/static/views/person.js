@@ -86,8 +86,16 @@ function renderShell(person) {
             <tr data-id="${e.id}">
               <td>${esc(e.event_type)}</td>
               <td>${esc(e.date_raw)}</td>
-              <td>${esc(e.place)}</td>
-              <td>${esc(e.note)}</td>
+              <td>
+                ${esc(e.place)}
+                ${(e.citations || [])
+                  .filter((c) => c.source || c.page)
+                  .map(
+                    (c) => `<div class="muted event-citation">${c.source ? esc(c.source.title) : "(source removed)"}${c.page ? ` &mdash; ${esc(c.page)}` : ""}</div>`
+                  )
+                  .join("")}
+              </td>
+              <td>${esc(e.note)}${(e.citations || []).filter((c) => c.note).map((c) => `<div class="muted event-citation">${esc(c.note)}</div>`).join("")}</td>
               <td class="actions">
                 <button class="link edit-event" data-id="${e.id}">edit</button>
                 <button class="link delete-event" data-id="${e.id}">delete</button>

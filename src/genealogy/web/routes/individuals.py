@@ -80,7 +80,7 @@ def get_individual(individual_id: int, conn: sqlite3.Connection = Depends(get_co
     detail["name_prefix"] = row["name_prefix"]
     detail["name_suffix"] = row["name_suffix"]
 
-    detail["events"] = [
+    events = [
         dict(e)
         for e in conn.execute(
             "SELECT * FROM events WHERE owner_type = 'INDI' AND owner_id = ? "
@@ -88,6 +88,22 @@ def get_individual(individual_id: int, conn: sqlite3.Connection = Depends(get_co
             (individual_id,),
         )
     ]
+    for event in events:
+        event["citations"] = [
+            {
+                "id": c["id"],
+                "source": {"id": c["source_id"], "title": c["title"]} if c["source_id"] else None,
+                "page": c["page"],
+                "quality": c["quality"],
+                "note": c["note"],
+            }
+            for c in conn.execute(
+                "SELECT c.*, s.title FROM citations c LEFT JOIN sources s ON s.id = c.source_id "
+                "WHERE c.event_id = ? ORDER BY c.id",
+                (event["id"],),
+            )
+        ]
+    detail["events"] = events
 
     families_as_spouse = []
     for fam in conn.execute(

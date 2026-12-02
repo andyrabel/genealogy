@@ -257,3 +257,4 @@ a.pill:hover { filter: brightness(0.95); }
   .outline-report { font-size: 11px; }
   .outline-line a { color: #000; }
 }
+.event-citation { font-size: 0.8rem; margin-top: 2px; }

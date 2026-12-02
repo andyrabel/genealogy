@@ -321,3 +321,19 @@ def test_direct_line_missing_person_404(client):
     john_id = _individual_id(client, "@I1@")
     resp = client.get("/api/reports/direct-line", params={"from_id": john_id, "to_id": 999999})
     assert resp.status_code == 404
+
+
+def test_individual_detail_includes_event_citations(client):
+    john_id = _individual_id(client, "@I1@")
+    source_id = client.post("/api/sources", json={"title": "1911 Census"}).json()["id"]
+    event_id = client.post(
+        "/api/events",
+        json={"owner_type": "INDI", "owner_id": john_id, "event_type": "RESI", "date_raw": "1911", "place": "Leeds"},
+    ).json()["id"]
+    resp = client.post("/api/citations", json={"source_id": source_id, "event_id": event_id, "page": "RG14 Piece 1"})
+    assert resp.status_code == 201
+
+    body = client.get(f"/api/individuals/{john_id}").json()
+    event = next(e for e in body["events"] if e["id"] == event_id)
+    assert event["citations"][0]["source"]["title"] == "1911 Census"
+    assert event["citations"][0]["page"] == "RG14 Piece 1"
