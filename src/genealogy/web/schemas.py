@@ -69,3 +69,9 @@ class CitationIn(BaseModel):
     page: str | None = None
     quality: str | None = None
     note: str | None = None
+
+
+class MediaUpdate(BaseModel):
+    title: str | None = None
+    date_raw: str | None = None
+    note: str | None = None

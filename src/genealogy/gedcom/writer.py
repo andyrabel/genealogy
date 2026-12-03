@@ -15,7 +15,10 @@ MAX_LINE_LENGTH = 255
 
 def write_gedcom(document: GedcomDocument) -> str:
     lines: list[str] = []
-    for record in sorted(document.records, key=lambda r: r.sort_order):
+    # TRLR always goes last. Records created after import get the next
+    # sort_order, which would otherwise land them after the original TRLR --
+    # and many GEDCOM readers stop reading at TRLR.
+    for record in sorted(document.records, key=lambda r: (r.record_type == "TRLR", r.sort_order)):
         _emit_record(record, lines)
     return "\n".join(lines) + "\n"
 

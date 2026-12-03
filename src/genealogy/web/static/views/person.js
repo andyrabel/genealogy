@@ -1,6 +1,7 @@
 import { api } from "../api.js";
 import { esc, openFormModal, confirmModal, pickPerson, showError, SEX_OPTIONS } from "../ui.js";
 import { renderResearchPanel } from "./research.js";
+import { renderPortrait, wirePortrait } from "./gallery.js";
 
 const EVENT_TYPES = [
   "BIRT", "CHR", "DEAT", "BURI", "CREM", "BAPM", "CONF", "OCCU", "RESI",
@@ -22,6 +23,7 @@ export async function renderPerson(app, id) {
     }
     container.innerHTML = renderShell(person);
     wireHeader(person, refresh, container);
+    wirePortrait(person, refresh, container);
     wireEvents(person, refresh, container);
     wireParents(person, refresh, container);
     wireFamilies(person, refresh, container);
@@ -53,8 +55,9 @@ function personLabel(p) {
 function renderShell(person) {
   return `
     <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-        <div>
+      <div class="person-header">
+        ${renderPortrait(person)}
+        <div class="person-header-text">
           <h2>${esc(person.name)} ${person.sex ? `<span class="pill ${esc(person.sex)}">${esc(person.sex)}</span>` : ""}</h2>
           <p class="muted">
             ${person.birth_date_raw ? `Born ${esc(person.birth_date_raw)}${person.birth_place ? ` in ${esc(person.birth_place)}` : ""}` : "Birth unknown"}

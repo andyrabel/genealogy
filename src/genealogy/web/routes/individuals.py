@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from genealogy.db import edits
 from genealogy.db.edits import NotFoundError
 from genealogy.web.deps import get_conn
+from genealogy.web.routes.media import media_for_individual
 from genealogy.web.schemas import IndividualIn, VitalsUpdate
 from genealogy.web.serialize import individual_summary as _summary
 
@@ -175,6 +176,7 @@ def get_individual(individual_id: int, conn: sqlite3.Connection = Depends(get_co
             }
         )
     detail["citations"] = citations
+    detail["media"] = media_for_individual(conn, row)
 
     return detail
 

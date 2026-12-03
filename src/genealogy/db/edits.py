@@ -15,6 +15,7 @@ from genealogy.db.normalize import rebuild_normalized_tables
 from genealogy.db.tree_edit import (
     add_node,
     create_record,
+    delete_node,
     delete_record,
     find_child,
     remove_pointer_children,
@@ -395,3 +396,154 @@ def delete_citation(conn: sqlite3.Connection, citation_id: int) -> None:
     if citation["node_id"] is not None:
         conn.execute("DELETE FROM gedcom_nodes WHERE id = ?", (citation["node_id"],))
     _finish(conn)
+
+
+# ---------------------------------------------------------------------
+# Media (OBJE records linked from individuals)
+# ---------------------------------------------------------------------
+#
+# Shape written to the raw tree (GEDCOM 5.5.1 multimedia record, plus the
+# _DATE / _PRIM extensions used by RootsMagic and Family Tree Maker):
+#
+#   0 @M1@ OBJE
+#   1 FILE media/george-abel-1a2b3c4d5e.jpg
+#   2 FORM jpg
+#   2 TITL George Abel in uniform
+#   1 _DATE ABT 1915
+#   1 NOTE ...
+#
+#   0 @I1@ INDI
+#   1 OBJE @M1@
+#   2 _PRIM Y
+
+
+def _media_row(conn: sqlite3.Connection, media_id: int) -> sqlite3.Row:
+    row = conn.execute("SELECT * FROM media WHERE id = ?", (media_id,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"media {media_id} not found")
+    return row
+
+
+def _obje_links(conn: sqlite3.Connection, indi_record_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM gedcom_nodes WHERE record_id = ? AND parent_node_id IS NULL AND tag = 'OBJE' "
+        "ORDER BY sort_order",
+        (indi_record_id,),
+    ).fetchall()
+
+
+def _set_primary_link(conn: sqlite3.Connection, indi_record_id: int, media_xref: str) -> None:
+    for link in _obje_links(conn, indi_record_id):
+        conn.execute("DELETE FROM gedcom_nodes WHERE parent_node_id = ? AND tag = '_PRIM'", (link["id"],))
+    for link in _obje_links(conn, indi_record_id):
+        if link["value"] == media_xref:
+            add_node(conn, indi_record_id, link["id"], 2, "_PRIM", "Y")
+            return
+    raise NotFoundError(f"media {media_xref} is not linked to this individual")
+
+
+def _link_media(conn: sqlite3.Connection, media_xref: str, individual_id: int, primary: bool) -> None:
+    indi = _individual_row(conn, individual_id)
+    links = _obje_links(conn, indi["record_id"])
+    if not any(link["value"] == media_xref for link in links):
+        add_node(conn, indi["record_id"], None, 1, "OBJE", media_xref)
+    # The first photo a person gets becomes their main one automatically.
+    if primary or not links:
+        _set_primary_link(conn, indi["record_id"], media_xref)
+
+
+def add_media(
+    conn: sqlite3.Connection,
+    *,
+    file: str,
+    form: str | None = None,
+    title: str | None = None,
+    date_raw: str | None = None,
+    note: str | None = None,
+    individual_id: int | None = None,
+    primary: bool = False,
+) -> int:
+    """Create an OBJE record (and optionally link it to an individual) in one unit of work."""
+    if individual_id is not None:
+        _individual_row(conn, individual_id)  # fail before writing anything
+    record_id = create_record(conn, "OBJE")
+    xref = conn.execute("SELECT xref_id FROM gedcom_records WHERE id = ?", (record_id,)).fetchone()["xref_id"]
+    file_node_id = add_node(conn, record_id, None, 1, "FILE", file)
+    set_child_value(conn, record_id, file_node_id, 2, "FORM", form)
+    set_child_value(conn, record_id, file_node_id, 2, "TITL", title)
+    set_child_value(conn, record_id, None, 1, "_DATE", date_raw)
+    set_child_value(conn, record_id, None, 1, "NOTE", note)
+    if individual_id is not None:
+        _link_media(conn, xref, individual_id, primary)
+    _finish(conn)
+    return conn.execute("SELECT id FROM media WHERE record_id = ?", (record_id,)).fetchone()["id"]
+
+
+def update_media(
+    conn: sqlite3.Connection,
+    media_id: int,
+    *,
+    title: str | None = None,
+    date_raw: str | None = None,
+    note: str | None = None,
+) -> None:
+    media = _media_row(conn, media_id)
+    record_id = media["record_id"]
+    file_node = find_child(conn, record_id, None, "FILE")
+    if file_node is not None:
+        # Drop any legacy level-1 TITL so the edited title is the only one.
+        legacy = find_child(conn, record_id, None, "TITL")
+        if legacy is not None:
+            delete_node(conn, legacy["id"])
+        set_child_value(conn, record_id, file_node["id"], 2, "TITL", title)
+    else:
+        set_child_value(conn, record_id, None, 1, "TITL", title)
+    set_child_value(conn, record_id, None, 1, "_DATE", date_raw)
+    set_child_value(conn, record_id, None, 1, "NOTE", note)
+    _finish(conn)
+
+
+def link_media(conn: sqlite3.Connection, media_id: int, individual_id: int, *, primary: bool = False) -> None:
+    media = _media_row(conn, media_id)
+    _link_media(conn, media["xref_id"], individual_id, primary)
+    _finish(conn)
+
+
+def set_primary_media(conn: sqlite3.Connection, individual_id: int, media_id: int) -> None:
+    media = _media_row(conn, media_id)
+    indi = _individual_row(conn, individual_id)
+    _set_primary_link(conn, indi["record_id"], media["xref_id"])
+    _finish(conn)
+
+
+def unlink_media(conn: sqlite3.Connection, media_id: int, individual_id: int) -> bool:
+    """Remove a photo from a person. If it was their main photo, the next one
+    becomes main. If no one else links to the photo, its OBJE record is
+    deleted too (the image file on disk is left alone).
+
+    Returns True if the OBJE record was deleted.
+    """
+    media = _media_row(conn, media_id)
+    indi = _individual_row(conn, individual_id)
+    xref = media["xref_id"]
+    links = _obje_links(conn, indi["record_id"])
+    was_primary = any(
+        link["value"] == xref
+        and conn.execute(
+            "SELECT 1 FROM gedcom_nodes WHERE parent_node_id = ? AND tag = '_PRIM'", (link["id"],)
+        ).fetchone()
+        for link in links
+    )
+    remove_pointer_children(conn, indi["record_id"], "OBJE", xref)
+    remaining = _obje_links(conn, indi["record_id"])
+    if was_primary and remaining:
+        _set_primary_link(conn, indi["record_id"], remaining[0]["value"])
+
+    still_used = conn.execute(
+        "SELECT 1 FROM gedcom_nodes WHERE tag = 'OBJE' AND value = ? LIMIT 1", (xref,)
+    ).fetchone()
+    deleted = still_used is None
+    if deleted:
+        delete_record(conn, media["record_id"])
+    _finish(conn)
+    return deleted

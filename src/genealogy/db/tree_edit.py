@@ -29,7 +29,7 @@ def next_xref(conn: sqlite3.Connection, prefix: str) -> str:
 
 def create_record(conn: sqlite3.Connection, record_type: str, xref_id: str | None = None) -> int:
     if xref_id is None:
-        prefix = {"INDI": "I", "FAM": "F", "SOUR": "S"}.get(record_type, "X")
+        prefix = {"INDI": "I", "FAM": "F", "SOUR": "S", "OBJE": "M"}.get(record_type, "X")
         xref_id = next_xref(conn, prefix)
     max_sort = conn.execute("SELECT COALESCE(MAX(sort_order), -1) FROM gedcom_records").fetchone()[0]
     cursor = conn.execute(

@@ -60,6 +60,12 @@ export const api = {
   getDirectLine: (fromId, toId) =>
     request("GET", `/reports/direct-line?from_id=${fromId}&to_id=${toId}`),
 
+  updateMedia: (id, body) => request("PUT", `/media/${id}`, body),
+  setPrimaryMedia: (individualId, mediaId) =>
+    request("PUT", `/individuals/${individualId}/media/${mediaId}/primary`),
+  unlinkMedia: (individualId, mediaId) =>
+    request("DELETE", `/individuals/${individualId}/media/${mediaId}`),
+
   getPatriline: (id) => request("GET", `/individuals/${id}/patriline`),
   getResearchLinks: (id) => request("GET", `/individuals/${id}/research-links`),
 };

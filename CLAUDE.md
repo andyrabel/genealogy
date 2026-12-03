@@ -27,6 +27,8 @@ source scripts/dev.sh                          # create/activate .venv, install 
 genealogy import path/to/file.ged --db data/tree.db   # GEDCOM -> SQLite
 genealogy export data/tree.db path/to/out.ged          # SQLite -> GEDCOM
 genealogy serve --db data/tree.db                      # local web UI at http://127.0.0.1:8000
+genealogy media add IMG --person @I12@ --date "ABT 1915" [--title ..] [--note ..] [--primary]
+genealogy media list --person @I12@                    # a person's photos (* = main)
 
 pytest                                          # run all tests
 pytest tests/test_edits.py                      # run one test file
@@ -82,8 +84,17 @@ src/genealogy/
     app.py        FastAPI app factory, mounts the API + static frontend
     routes/       individuals/families/events/sources/tree JSON endpoints
     static/       vanilla JS + D3 frontend (no build step)
-  cli.py          `genealogy import` / `genealogy export` / `genealogy serve`
+  media.py        photo files: copy into data/media/, dedupe by hash, cached
+                   thumb/web JPEGs in data/media/.cache/, age-in-photo estimate
+  cli.py          `genealogy import` / `export` / `serve` / `media add|list`
 ```
+
+Photos are GEDCOM 5.5.1 `OBJE` records (`1 FILE media/x.jpg` / `2 FORM` /
+`2 TITL`, plus `1 _DATE` for the estimated date taken), linked from INDI as
+`1 OBJE @M1@` with `2 _PRIM Y` marking the main photo. FILE paths are
+relative to the database's directory; the image files live in `data/media/`
+(gitignored with the rest of `data/`). `media.id` is pinned to the OBJE
+record's id so it survives normalized-table rebuilds.
 
 Backend: Python 3.11+, stdlib `sqlite3` (no ORM — deliberate, since the
 schema is small and fidelity-critical enough that direct SQL is worth more

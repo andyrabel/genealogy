@@ -16,7 +16,10 @@ from genealogy.db.connection import connect
 
 
 def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
-    conn = connect(request.app.state.db_path)
+    # FastAPI may run a sync dependency's setup and teardown on different
+    # threadpool threads; the connection is still only used by this one
+    # request, so sqlite3's same-thread check just gets in the way.
+    conn = connect(request.app.state.db_path, check_same_thread=False)
     try:
         yield conn
     finally:

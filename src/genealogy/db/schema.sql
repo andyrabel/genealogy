@@ -133,6 +133,32 @@ CREATE TABLE IF NOT EXISTS notes (
     text       TEXT NOT NULL
 );
 
+-- Multimedia (OBJE records) -- photos. The FILE path is relative to the
+-- database's directory (e.g. "media/george-abel-1a2b3c4d5e.jpg").
+CREATE TABLE IF NOT EXISTS media (
+    id          INTEGER PRIMARY KEY,
+    record_id   INTEGER NOT NULL UNIQUE REFERENCES gedcom_records(id) ON DELETE CASCADE,
+    xref_id     TEXT NOT NULL,
+    file        TEXT,
+    form        TEXT,
+    title       TEXT,
+    date_raw    TEXT,              -- estimated date taken, from the non-standard _DATE tag
+    date_sort   TEXT,
+    note        TEXT
+);
+
+-- An individual's `1 OBJE @M1@` pointer. is_primary comes from `2 _PRIM Y`.
+CREATE TABLE IF NOT EXISTS media_links (
+    id            INTEGER PRIMARY KEY,
+    media_id      INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    individual_id INTEGER NOT NULL REFERENCES individuals(id) ON DELETE CASCADE,
+    node_id       INTEGER REFERENCES gedcom_nodes(id) ON DELETE CASCADE,
+    is_primary    INTEGER NOT NULL DEFAULT 0,
+    sort_order    INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_links_individual ON media_links(individual_id);
+
 -- ---------------------------------------------------------------------
 -- App-level bookkeeping (not GEDCOM data)
 -- ---------------------------------------------------------------------

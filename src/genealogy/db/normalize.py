@@ -71,6 +71,8 @@ def _load_tree(conn: sqlite3.Connection, record_id: int) -> _Tree:
 
 def rebuild_normalized_tables(conn: sqlite3.Connection) -> None:
     for table in (
+        "media_links",
+        "media",
         "citations",
         "events",
         "family_children",
@@ -86,6 +88,7 @@ def rebuild_normalized_tables(conn: sqlite3.Connection) -> None:
     _rebuild_notes(conn)
     _rebuild_families(conn, xref_to_individual_id)
     _rebuild_individual_events_and_citations(conn)
+    _rebuild_media(conn, xref_to_individual_id)
 
 
 def _resolve_pointer(value: str | None) -> str | None:
@@ -331,3 +334,54 @@ def _insert_one_citation(
             note_row["value"] if note_row else None,
         ),
     )
+
+
+def _rebuild_media(conn: sqlite3.Connection, xref_to_individual_id: dict[str, int]) -> None:
+    xref_to_media_id: dict[str, int] = {}
+    for record in conn.execute(
+        "SELECT id, xref_id FROM gedcom_records WHERE record_type = 'OBJE'"
+    ).fetchall():
+        tree = _load_tree(conn, record["id"])
+        file_row = tree.first(None, "FILE")
+        form_row = tree.first(file_row["id"], "FORM") if file_row else None
+        # GEDCOM 5.5.1 puts TITL under FILE; 5.5 had it at level 1.
+        titl_row = (tree.first(file_row["id"], "TITL") if file_row else None) or tree.first(None, "TITL")
+        date_row = tree.first(None, "_DATE")
+        note_row = tree.first(None, "NOTE")
+        date_raw = date_row["value"] if date_row else None
+        # media.id is pinned to the OBJE record's id so it stays the same
+        # across rebuilds: the web UI and CLI hand media ids back to edits.
+        cursor = conn.execute(
+            """
+            INSERT INTO media (id, record_id, xref_id, file, form, title, date_raw, date_sort, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                record["id"], record["id"], record["xref_id"],
+                file_row["value"] if file_row else None,
+                form_row["value"] if form_row else None,
+                titl_row["value"] if titl_row else None,
+                date_raw, parse_gedcom_date(date_raw),
+                note_row["value"] if note_row else None,
+            ),
+        )
+        xref_to_media_id[record["xref_id"]] = cursor.lastrowid
+
+    for record in conn.execute(
+        "SELECT id, xref_id FROM gedcom_records WHERE record_type = 'INDI'"
+    ).fetchall():
+        individual_id = xref_to_individual_id.get(record["xref_id"])
+        if individual_id is None:
+            continue
+        tree = _load_tree(conn, record["id"])
+        for seq, obje in enumerate(tree.children(None, "OBJE")):
+            media_id = xref_to_media_id.get(_resolve_pointer(obje["value"]) or "")
+            if media_id is None:
+                continue  # inline (non-pointer) OBJE or dangling pointer
+            prim = tree.first(obje["id"], "_PRIM")
+            is_primary = bool(prim and (prim["value"] or "").strip().upper() in ("Y", "YES"))
+            conn.execute(
+                "INSERT INTO media_links (media_id, individual_id, node_id, is_primary, sort_order) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (media_id, individual_id, obje["id"], int(is_primary), seq),
+            )
