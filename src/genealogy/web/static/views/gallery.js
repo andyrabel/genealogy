@@ -1,21 +1,23 @@
 import { api } from "../api.js";
 import { esc, openFormModal, confirmModal } from "../ui.js";
 
-/** Header portrait: the person's main photo, with a count badge when they have more. */
-export function renderPortrait(person) {
-  const media = person.media || [];
+/** A person's main photo, with a count badge when they have more. Clicking
+ * opens the gallery (see wirePortrait). Pass `small` for compact layouts. */
+export function renderPortrait(person, { small = false } = {}) {
+  const media = person?.media || [];
   if (media.length === 0) return "";
   const main = media.find((m) => m.is_primary) || media[0];
   const caption = [main.title, main.date_raw].filter(Boolean).join(" · ");
   return `
-    <button class="portrait" id="portrait-btn" title="${esc(caption || "View photos")}">
+    <button class="portrait${small ? " small" : ""}" data-portrait-person="${person.id}" title="${esc(caption || "View photos")}">
       <img src="${esc(main.thumb_url)}" alt="${esc(main.title || person.name)}" />
-      ${media.length > 1 ? `<span class="portrait-badge">${media.length} photos</span>` : ""}
+      ${media.length > 1 ? `<span class="portrait-badge">${media.length}${small ? "" : " photos"}</span>` : ""}
     </button>`;
 }
 
 export function wirePortrait(person, refresh, container) {
-  const btn = container.querySelector("#portrait-btn");
+  if (!person) return;
+  const btn = container.querySelector(`[data-portrait-person="${person.id}"]`);
   if (!btn) return;
   const media = person.media;
   const start = Math.max(0, media.findIndex((m) => m.is_primary));

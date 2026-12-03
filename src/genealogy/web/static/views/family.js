@@ -1,5 +1,6 @@
 import { api } from "../api.js";
 import { esc, confirmModal, pickPerson, showError } from "../ui.js";
+import { renderPortrait, wirePortrait } from "./gallery.js";
 
 const VITAL_FIELDS = ["birth_date_raw", "birth_place", "death_date_raw", "death_place"];
 
@@ -24,6 +25,8 @@ export async function renderFamily(app, familyId) {
     container.innerHTML = renderShell(family, husbandDetail, wifeDetail);
     wireParents(family, refresh, container);
     wireSpousePanels(family, refresh, container);
+    wirePortrait(husbandDetail, refresh, container);
+    wirePortrait(wifeDetail, refresh, container);
     wireMarriage(family, refresh, container);
     wireChildren(family, refresh, container);
   }
@@ -51,7 +54,7 @@ function renderParentsColumn(role, roleLabel, detail) {
     </div>`;
 }
 
-function renderSpousePanel(role, roleLabel, spouse) {
+function renderSpousePanel(role, roleLabel, spouse, detail) {
   if (!spouse) {
     return `
       <div class="spouse-panel">
@@ -62,8 +65,13 @@ function renderSpousePanel(role, roleLabel, spouse) {
   }
   return `
     <div class="spouse-panel" data-id="${spouse.id}">
-      <h3>${roleLabel}</h3>
-      <a class="spouse-name" href="#/person/${spouse.id}">${esc(spouse.name)}</a>
+      <div class="spouse-heading">
+        ${renderPortrait(detail, { small: true })}
+        <div>
+          <h3>${roleLabel}</h3>
+          <a class="spouse-name" href="#/person/${spouse.id}">${esc(spouse.name)}</a>
+        </div>
+      </div>
       <div class="vital-row">
         <label>Birth date<input type="text" data-field="birth_date_raw" value="${esc(spouse.birth_date_raw)}" /></label>
         <label>Birth place<input type="text" data-field="birth_place" value="${esc(spouse.birth_place)}" /></label>
@@ -89,8 +97,8 @@ function renderShell(family, husbandDetail, wifeDetail) {
 
       <div class="card">
         <div class="spouse-grid">
-          ${renderSpousePanel("husband", "Husband", family.husband)}
-          ${renderSpousePanel("wife", "Wife", family.wife)}
+          ${renderSpousePanel("husband", "Husband", family.husband, husbandDetail)}
+          ${renderSpousePanel("wife", "Wife", family.wife, wifeDetail)}
         </div>
         <div class="marriage-row">
           <label>Married<input type="text" data-marriage="date_raw" value="${esc(family.marriage_date_raw)}" /></label>
