@@ -337,3 +337,36 @@ def test_individual_detail_includes_event_citations(client):
     event = next(e for e in body["events"] if e["id"] == event_id)
     assert event["citations"][0]["source"]["title"] == "1911 Census"
     assert event["citations"][0]["page"] == "RG14 Piece 1"
+
+
+def test_ancestors_chart(client):
+    alice_id = _individual_id(client, "@I3@")
+    resp = client.get(f"/api/reports/ancestors/{alice_id}", params={"generations": 3})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["generations"] == 3
+    root = body["root"]
+
+    assert root["name"] == "Alice Smith"
+    assert root["ahnentafel"] == 1
+    assert root["generation"] == 1
+    assert root["parents_marriage_date_raw"] == "3 SEP 1876"
+    assert root["thumb_url"] is None
+
+    assert root["father"]["name"] == "John Smith"
+    assert root["father"]["ahnentafel"] == 2
+    assert root["father"]["generation"] == 2
+    assert root["mother"]["name"] == "Mary Jones"
+    assert root["mother"]["ahnentafel"] == 3
+    assert root["father"]["father"]["ahnentafel"] == 4
+
+
+def test_ancestors_chart_generation_cap_flags_more(client):
+    alice_id = _individual_id(client, "@I3@")
+    root = client.get(f"/api/reports/ancestors/{alice_id}", params={"generations": 1}).json()["root"]
+    assert root["father"] is None and root["mother"] is None
+    assert root["has_more_ancestors"] is True
+
+
+def test_ancestors_chart_404(client):
+    assert client.get("/api/reports/ancestors/999999").status_code == 404

@@ -57,6 +57,8 @@ export const api = {
     request("GET", `/tree/${id}?direction=${direction}&generations=${generations}`),
 
   getDescendantsOutline: (id) => request("GET", `/reports/descendants/${id}`),
+  getAncestorChart: (id, generations) =>
+    request("GET", `/reports/ancestors/${id}?generations=${generations}`),
   getDirectLine: (fromId, toId) =>
     request("GET", `/reports/direct-line?from_id=${fromId}&to_id=${toId}`),
 

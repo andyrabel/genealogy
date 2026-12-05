@@ -11,11 +11,12 @@ from collections import deque
 from fastapi import APIRouter, Depends, HTTPException
 
 from genealogy.web.deps import get_conn
-from genealogy.web.serialize import individual_summary, year_of
+from genealogy.web.serialize import individual_summary, main_photo_ids, thumb_url, year_of
 
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 MAX_GENERATIONS = 25
+MAX_ANCESTOR_GENERATIONS = 10
 
 
 def _individual_or_404(conn: sqlite3.Connection, individual_id: int) -> sqlite3.Row:
@@ -162,3 +163,77 @@ def direct_line(
         steps.append(step)
 
     return {"steps": steps}
+
+
+def _parent_family(conn: sqlite3.Connection, individual_id: int) -> sqlite3.Row | None:
+    """The person's birth family (first FAMC link)."""
+    return conn.execute(
+        "SELECT f.* FROM family_children fc JOIN families f ON f.id = fc.family_id "
+        "WHERE fc.child_id = ? ORDER BY f.id LIMIT 1",
+        (individual_id,),
+    ).fetchone()
+
+
+@router.get("/ancestors/{individual_id}")
+def ancestors_chart(
+    individual_id: int, generations: int = 4, conn: sqlite3.Connection = Depends(get_conn)
+) -> dict:
+    """Pedigree (ancestor chart) data: the root person with nested `father`
+    and `mother` up to `generations` generations (root = generation 1).
+
+    Each node carries its Ahnentafel number and main-photo `thumb_url`; a
+    node with known parents also carries the parents' marriage (on the
+    node, since it's the child's birth family). Pedigree collapse (the
+    same ancestor reached by two routes) is shown in full on each branch,
+    as on a printed pedigree chart.
+    """
+    root = _individual_or_404(conn, individual_id)
+    generations = max(1, min(generations, MAX_ANCESTOR_GENERATIONS))
+
+    rows: dict[int, sqlite3.Row] = {root["id"]: root}
+
+    def load(pid: int) -> sqlite3.Row:
+        if pid not in rows:
+            rows[pid] = conn.execute("SELECT * FROM individuals WHERE id = ?", (pid,)).fetchone()
+        return rows[pid]
+
+    def build(row: sqlite3.Row, generation: int, number: int) -> dict:
+        node = individual_summary(row)
+        node["generation"] = generation
+        node["ahnentafel"] = number
+        node["father"] = None
+        node["mother"] = None
+        node["parents_marriage_date_raw"] = None
+        node["parents_marriage_year"] = None
+        node["parents_marriage_place"] = None
+        node["has_more_ancestors"] = False
+
+        fam = _parent_family(conn, row["id"])
+        if fam is None:
+            return node
+        if generation >= generations:
+            node["has_more_ancestors"] = bool(fam["husband_id"] or fam["wife_id"])
+            return node
+
+        node["parents_marriage_date_raw"] = fam["marriage_date_raw"]
+        node["parents_marriage_year"] = year_of(fam["marriage_date_sort"])
+        node["parents_marriage_place"] = fam["marriage_place"]
+        if fam["husband_id"] is not None:
+            node["father"] = build(load(fam["husband_id"]), generation + 1, number * 2)
+        if fam["wife_id"] is not None:
+            node["mother"] = build(load(fam["wife_id"]), generation + 1, number * 2 + 1)
+        return node
+
+    tree = build(root, 1, 1)
+
+    photos = main_photo_ids(conn, list(rows))
+
+    def attach_photos(node: dict | None) -> None:
+        if node is None:
+            return
+        node["thumb_url"] = thumb_url(photos.get(node["id"]))
+        attach_photos(node["father"])
+        attach_photos(node["mother"])
+
+    attach_photos(tree)
+    return {"root": tree, "generations": generations}

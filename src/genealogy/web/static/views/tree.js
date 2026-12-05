@@ -1,6 +1,4 @@
 import { api } from "../api.js";
-import { esc, pickPerson, showError } from "../ui.js";
-import { renderOutlineHtml, renderDirectLineHtml, DATE_MODES, DEFAULT_DATE_MODE } from "./reportViews.js";
 
 function buildHierarchy(rootId, nodesById, edges, mode, seen) {
   if (seen.has(rootId)) return null; // guard against pedigree collapse (e.g. cousin marriages)
@@ -27,17 +25,14 @@ function buildHierarchy(rootId, nodesById, edges, mode, seen) {
   };
 }
 
-function hashFor(rootId, { direction, generations, view, targetId }) {
-  const params = new URLSearchParams({ direction, generations: String(generations), view });
-  if (view === "direct" && targetId) params.set("target", String(targetId));
+function hashFor(rootId, { direction, generations }) {
+  const params = new URLSearchParams({ direction, generations: String(generations) });
   return `#/tree/${rootId}?${params}`;
 }
 
 export async function renderTree(app, rootId, opts = {}) {
   const direction = opts.direction === "descendants" ? "descendants" : "ancestors";
   const generations = opts.generations || 5;
-  const view = ["outline", "direct"].includes(opts.view) ? opts.view : "chart";
-  const targetId = opts.targetId || null;
 
   document.title = "Genealogy";
 
@@ -45,11 +40,7 @@ export async function renderTree(app, rootId, opts = {}) {
   container.innerHTML = `
     <div class="card">
       <div class="tree-controls no-print">
-        <div class="view-tabs">
-          <button id="mode-chart" class="${view === "chart" ? "primary" : ""}">Chart</button>
-          <button id="mode-outline" class="${view === "outline" ? "primary" : ""}">Outline Descendants</button>
-          <button id="mode-direct" class="${view === "direct" ? "primary" : ""}">Direct Line</button>
-        </div>
+        <a href="#/reports">Reports</a> &rsaquo; <strong>Tree Diagram</strong>
         <a id="view-detail-link" href="#/person/${rootId}">View person details &rarr;</a>
       </div>
       <div id="mode-body"></div>
@@ -57,25 +48,7 @@ export async function renderTree(app, rootId, opts = {}) {
   `;
   app.appendChild(container);
 
-  container.querySelector("#mode-chart").addEventListener("click", () => {
-    location.hash = hashFor(rootId, { direction, generations, view: "chart" });
-  });
-  container.querySelector("#mode-outline").addEventListener("click", () => {
-    location.hash = hashFor(rootId, { direction, generations, view: "outline" });
-  });
-  container.querySelector("#mode-direct").addEventListener("click", () => {
-    location.hash = hashFor(rootId, { direction, generations, view: "direct", targetId });
-  });
-
-  const body = container.querySelector("#mode-body");
-
-  if (view === "chart") {
-    await renderChart(body, rootId, direction, generations);
-  } else if (view === "outline") {
-    await renderOutline(body, rootId);
-  } else {
-    await renderDirectLine(body, rootId, targetId);
-  }
+  await renderChart(container.querySelector("#mode-body"), rootId, direction, generations);
 }
 
 async function renderChart(body, rootId, direction, generations) {
@@ -94,13 +67,13 @@ async function renderChart(body, rootId, direction, generations) {
   `;
 
   body.querySelector("#dir-ancestors").addEventListener("click", () => {
-    location.hash = hashFor(rootId, { direction: "ancestors", generations, view: "chart" });
+    location.hash = hashFor(rootId, { direction: "ancestors", generations });
   });
   body.querySelector("#dir-descendants").addEventListener("click", () => {
-    location.hash = hashFor(rootId, { direction: "descendants", generations, view: "chart" });
+    location.hash = hashFor(rootId, { direction: "descendants", generations });
   });
   body.querySelector("#gen-select").addEventListener("change", (e) => {
-    location.hash = hashFor(rootId, { direction, generations: Number(e.target.value), view: "chart" });
+    location.hash = hashFor(rootId, { direction, generations: Number(e.target.value) });
   });
 
   const data = await api.getTree(rootId, direction, generations);
@@ -108,120 +81,6 @@ async function renderChart(body, rootId, direction, generations) {
   const hierarchyData = buildHierarchy(rootId, nodesById, data.edges, direction, new Set());
 
   drawTree(body.querySelector("#tree-svg"), hierarchyData, direction);
-}
-
-function reportHeader({ title, subtitle, onPrint, dateMode, onDateModeChange }) {
-  const header = document.createElement("div");
-  header.innerHTML = `
-    <div class="report-toolbar no-print">
-      <label class="muted">Dates
-        <select id="report-date-mode">
-          ${DATE_MODES.map((m) => `<option value="${m.value}" ${m.value === dateMode ? "selected" : ""}>${esc(m.label)}</option>`).join("")}
-        </select>
-      </label>
-      <button id="report-print-btn">Print</button>
-    </div>
-    <h2 class="report-title">${esc(title)}</h2>
-    ${subtitle ? `<p class="muted report-subtitle">${esc(subtitle)}</p>` : ""}
-  `;
-  header.querySelector("#report-print-btn").addEventListener("click", onPrint);
-  header.querySelector("#report-date-mode").addEventListener("change", (e) => onDateModeChange(e.target.value));
-  return header;
-}
-
-async function renderOutline(body, rootId) {
-  body.innerHTML = "";
-  let data;
-  try {
-    data = await api.getDescendantsOutline(rootId);
-  } catch (err) {
-    showError(body, err);
-    return;
-  }
-
-  const asOf = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long" });
-  const birthYear = data.root.birth_year ? ` ${data.root.birth_year}` : "";
-  document.title = `Outline Descendants of ${data.root.name}${birthYear} as of ${asOf}`;
-
-  const report = document.createElement("div");
-  report.className = "outline-report";
-  let dateMode = DEFAULT_DATE_MODE;
-  const renderReport = () => {
-    report.innerHTML = renderOutlineHtml(data.root, dateMode);
-  };
-  renderReport();
-
-  body.appendChild(
-    reportHeader({
-      title: `Descendants of ${data.root.name}`,
-      subtitle: `as of ${asOf}`,
-      onPrint: () => window.print(),
-      dateMode,
-      onDateModeChange: (value) => {
-        dateMode = value;
-        renderReport();
-      },
-    })
-  );
-  body.appendChild(report);
-}
-
-async function renderDirectLine(body, rootId, targetId) {
-  body.innerHTML = "";
-
-  const toolbar = document.createElement("div");
-  toolbar.className = "report-toolbar no-print";
-  toolbar.innerHTML = `<button id="pick-target-btn">${targetId ? "Change target person…" : "Choose target descendant…"}</button>`;
-  body.appendChild(toolbar);
-
-  toolbar.querySelector("#pick-target-btn").addEventListener("click", async () => {
-    const chosen = await pickPerson({ excludeId: rootId, title: "Choose the descendant to trace the line to" });
-    if (chosen === null) return;
-    location.hash = hashFor(rootId, { direction: "descendants", generations: 5, view: "direct", targetId: chosen });
-  });
-
-  if (!targetId) {
-    const hint = document.createElement("p");
-    hint.className = "muted";
-    hint.textContent = "Choose a descendant above to trace the direct line of descent down to them.";
-    body.appendChild(hint);
-    return;
-  }
-
-  let data;
-  try {
-    data = await api.getDirectLine(rootId, targetId);
-  } catch (err) {
-    showError(body, err);
-    return;
-  }
-
-  const first = data.steps[0];
-  const last = data.steps[data.steps.length - 1];
-  const asOf = new Date().toLocaleDateString(undefined, { year: "numeric", month: "long" });
-  document.title = `Direct Line Descendants of ${first.name} to ${last.name} as of ${asOf}`;
-
-  const report = document.createElement("div");
-  report.className = "outline-report";
-  let dateMode = DEFAULT_DATE_MODE;
-  const renderReport = () => {
-    report.innerHTML = renderDirectLineHtml(data.steps, dateMode);
-  };
-  renderReport();
-
-  body.appendChild(
-    reportHeader({
-      title: `Direct Descendants of ${first.name} to ${last.name}`,
-      subtitle: `as of ${asOf}`,
-      onPrint: () => window.print(),
-      dateMode,
-      onDateModeChange: (value) => {
-        dateMode = value;
-        renderReport();
-      },
-    })
-  );
-  body.appendChild(report);
 }
 
 function drawTree(svgEl, hierarchyData, direction) {

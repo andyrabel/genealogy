@@ -297,3 +297,15 @@ def test_individual_list_includes_main_photo_thumb(client_and_db):
     client.put(f"/api/individuals/{john}/media/{second}/primary")
     results = client.get("/api/individuals", params={"page_size": 200}).json()["results"]
     assert next(r for r in results if r["id"] == john)["thumb_url"] == f"/api/media/{second}/file?size=thumb"
+
+
+def test_ancestors_chart_includes_main_photo_thumb(client_and_db):
+    client, john, first, _ = client_and_db
+    alice = next(
+        r["id"] for r in client.get("/api/individuals", params={"page_size": 200}).json()["results"]
+        if r["name"] == "Alice Smith"
+    )
+    root = client.get(f"/api/reports/ancestors/{alice}").json()["root"]
+    assert root["father"]["id"] == john
+    assert root["father"]["thumb_url"] == f"/api/media/{first}/file?size=thumb"
+    assert root["mother"]["thumb_url"] is None

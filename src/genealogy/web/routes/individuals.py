@@ -10,6 +10,7 @@ from genealogy.web.deps import get_conn
 from genealogy.web.routes.media import media_for_individual
 from genealogy.web.schemas import IndividualIn, VitalsUpdate
 from genealogy.web.serialize import individual_summary as _summary
+from genealogy.web.serialize import main_photo_ids, thumb_url
 
 router = APIRouter(prefix="/api/individuals", tags=["individuals"])
 
@@ -59,12 +60,11 @@ def list_individuals(
         [*params, page_size, offset],
     ).fetchall()
 
-    thumbs = _main_photo_ids(conn, [r["id"] for r in rows])
+    thumbs = main_photo_ids(conn, [r["id"] for r in rows])
     results = []
     for r in rows:
         summary = _summary(r)
-        media_id = thumbs.get(r["id"])
-        summary["thumb_url"] = f"/api/media/{media_id}/file?size=thumb" if media_id else None
+        summary["thumb_url"] = thumb_url(thumbs.get(r["id"]))
         results.append(summary)
 
     return {
@@ -73,22 +73,6 @@ def list_individuals(
         "page_size": page_size,
         "results": results,
     }
-
-
-def _main_photo_ids(conn: sqlite3.Connection, individual_ids: list[int]) -> dict[int, int]:
-    """Main photo per person, same rule as the gallery: the _PRIM link, else the first link."""
-    if not individual_ids:
-        return {}
-    marks = ",".join("?" * len(individual_ids))
-    rows = conn.execute(
-        f"SELECT individual_id, media_id FROM media_links WHERE individual_id IN ({marks}) "
-        "ORDER BY individual_id, is_primary DESC, sort_order",
-        individual_ids,
-    ).fetchall()
-    main: dict[int, int] = {}
-    for row in rows:
-        main.setdefault(row["individual_id"], row["media_id"])
-    return main
 
 
 def _individual_or_404(conn: sqlite3.Connection, individual_id: int) -> sqlite3.Row:

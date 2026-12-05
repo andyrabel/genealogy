@@ -68,6 +68,8 @@ button.link {
 
 main#app { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
 main#app:has(.family-view) { padding: 0.85rem 1.5rem; }
+main#app:has(.pedigree-wrap) { max-width: none; }
+main#app:has(.pedigree-wrap) > .card { width: fit-content; min-width: min(960px, 100%); max-width: 100%; margin-left: auto; margin-right: auto; }
 
 .card {
   background: var(--panel);
@@ -230,8 +232,21 @@ a.pill:hover { filter: brightness(0.95); }
   .family-parents-row, .spouse-grid { grid-template-columns: 1fr; }
 }
 
-.report-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 0.75rem; margin-bottom: 0.75rem; }
+.report-toolbar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
+.report-toolbar:empty { display: none; }
 .report-toolbar select { margin-left: 0.35rem; }
+.report-toolbar label.check { display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer; }
+.report-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem; }
+.report-person { display: flex; align-items: center; gap: 0.5rem; }
+.report-list { display: flex; flex-direction: column; gap: 0.5rem; }
+.report-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+  border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 1rem;
+}
+.report-item h3 { margin: 0 0 0.2rem; }
+.report-item p { margin: 0; }
+.report-item > div:first-child { flex: 1 1 320px; }
+.report-item .actions { display: flex; gap: 0.5rem; flex: 0 0 auto; }
 .report-title { margin-bottom: 0.1rem; }
 .report-subtitle { margin-top: 0; margin-bottom: 1rem; }
 
@@ -245,6 +260,27 @@ a.pill:hover { filter: brightness(0.95); }
 .outline-line a { color: var(--text); text-decoration: none; }
 .outline-line a:hover { text-decoration: underline; }
 .outline-line.union-marker { color: var(--muted); font-style: italic; }
+.outline-dates { font-size: 1.12em; margin-left: 0.15em; }
+
+/* ---- Ancestor (pedigree) chart ---- */
+.pedigree-wrap { overflow: auto; padding-bottom: 0.5rem; }
+.pedigree-svg { display: block; }
+.pedigree-node { cursor: pointer; }
+.pedigree-box { fill: var(--panel); stroke: #c9c3b8; stroke-width: 1; }
+.pedigree-node:hover .pedigree-box { stroke: var(--accent); stroke-width: 1.5; }
+.pedigree-stripe { fill: #b9b2a6; }
+.colour .pedigree-node.M .pedigree-stripe { fill: var(--male); }
+.colour .pedigree-node.F .pedigree-stripe { fill: var(--female); }
+.colour .pedigree-node.M .pedigree-box { fill: #f3f6f9; }
+.colour .pedigree-node.F .pedigree-box { fill: #faf3f6; }
+.pedigree-photo-bg { fill: #ece9e3; }
+.pedigree-silhouette { fill: #d3cec5; }
+.pedigree-link { fill: none; stroke: #b9b2a6; stroke-width: 1.2; }
+.pedigree-name { font-size: 12px; font-weight: 600; fill: var(--text); }
+.pedigree-detail { font-size: 11px; fill: var(--muted); }
+.pedigree-number { font-size: 10px; fill: var(--muted); }
+.pedigree-more { font-size: 12px; fill: var(--accent); }
+.pedigree-hint { font-size: 0.85rem; margin-top: 0.5rem; }
 
 @page {
   margin: 0.5in;
@@ -256,6 +292,11 @@ a.pill:hover { filter: brightness(0.95); }
   .card { border: none; box-shadow: none; padding: 0; margin: 0; }
   .outline-report { font-size: 11px; }
   .outline-line a { color: #000; }
+  .pedigree-wrap { overflow: visible; }
+  .pedigree-svg { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - 0.9in); margin: 0 auto; }
+  .pedigree-box, .colour .pedigree-node.M .pedigree-box, .colour .pedigree-node.F .pedigree-box { fill: #fff; }
+  .pedigree-more { display: none; }
+  .pedigree-node, .pedigree-node * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 .event-citation { font-size: 0.8rem; margin-top: 2px; }
 

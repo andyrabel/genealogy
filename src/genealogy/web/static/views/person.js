@@ -65,10 +65,10 @@ function renderShell(person) {
           </p>
         </div>
         <div class="actions">
-          <a href="#/tree/${person.id}?direction=ancestors"><button>Ancestors</button></a>
-          <a href="#/tree/${person.id}?direction=descendants"><button>Descendants</button></a>
-          <a href="#/tree/${person.id}?direction=descendants&view=outline"><button>Outline</button></a>
-          <a href="#/tree/${person.id}?direction=descendants&view=direct"><button>Direct Line</button></a>
+          <a href="#/reports/ancestors/${person.id}"><button>Ancestor Chart</button></a>
+          <a href="#/reports/outline/${person.id}"><button>Outline Descendants</button></a>
+          <a href="#/tree/${person.id}?direction=descendants"><button>Tree</button></a>
+          <a href="#/reports/direct/${person.id}"><button>Direct Line</button></a>
           <button id="edit-person-btn">Edit</button>
           <button id="delete-person-btn" class="danger">Delete</button>
         </div>

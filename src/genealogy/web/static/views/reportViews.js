@@ -48,7 +48,7 @@ function line(dotCount, marker, person, extra, dateMode) {
   const dots = ".".repeat(Math.max(dotCount, 0));
   const link = `<a href="#/person/${person.id}">${esc(person.name)}</a>`;
   const bits = [datesOf(person, dateMode), extra].filter(Boolean).join("  ");
-  return `<div class="outline-line"><span class="dots">${esc(dots)}</span>${marker}${link}${bits ? ` <span class="muted">${esc(bits)}</span>` : ""}</div>`;
+  return `<div class="outline-line"><span class="dots">${esc(dots)}</span>${marker}${link}${bits ? ` <span class="outline-dates">${esc(bits)}</span>` : ""}</div>`;
 }
 
 function spouseRoleLabel(person) {
@@ -57,7 +57,8 @@ function spouseRoleLabel(person) {
   return "Spouse";
 }
 
-function renderUnion(node, union, depth, dateMode, out) {
+function renderUnion(node, union, depth, opts, out) {
+  const { dateMode, maxGenerations } = opts;
   const spouseDots = depth * DOTS_PER_GENERATION + DOTS_PER_GENERATION / 2;
 
   if (union.total_unions > 1) {
@@ -71,21 +72,29 @@ function renderUnion(node, union, depth, dateMode, out) {
     out.push(line(spouseDots, "+", union.spouse, marriageOf(union, dateMode), dateMode));
   }
 
-  union.children.forEach((child) => renderDescendant(child, depth + 1, dateMode, out));
+  if (maxGenerations && node.generation >= maxGenerations) return;
+  union.children.forEach((child) => renderDescendant(child, depth + 1, opts, out));
 }
 
-function renderDescendant(node, depth, dateMode, out) {
-  out.push(line(depth * DOTS_PER_GENERATION, `${node.generation} `, node, "", dateMode));
-  node.unions.forEach((union) => renderUnion(node, union, depth, dateMode, out));
+function renderDescendant(node, depth, opts, out) {
+  out.push(line(depth * DOTS_PER_GENERATION, `${node.generation} `, node, "", opts.dateMode));
+  if (opts.showSpouses === false) {
+    if (opts.maxGenerations && node.generation >= opts.maxGenerations) return;
+    node.unions.forEach((union) => union.children.forEach((child) => renderDescendant(child, depth + 1, opts, out)));
+    return;
+  }
+  node.unions.forEach((union) => renderUnion(node, union, depth, opts, out));
 }
 
 /** Full outline descendant chart (numbered by generation, dot-leader
  * indentation), matching the classic desktop-genealogy-software report
  * layout. `root` is the nested structure returned by
- * GET /api/reports/descendants/{id}. `dateMode` is one of DATE_MODES. */
-export function renderOutlineHtml(root, dateMode = DEFAULT_DATE_MODE) {
+ * GET /api/reports/descendants/{id}. `dateMode` is one of DATE_MODES;
+ * `maxGenerations` (optional) stops after that many generations;
+ * `showSpouses: false` lists blood descendants only. */
+export function renderOutlineHtml(root, { dateMode = DEFAULT_DATE_MODE, maxGenerations = null, showSpouses = true } = {}) {
   const out = [];
-  renderDescendant(root, 0, dateMode, out);
+  renderDescendant(root, 0, { dateMode, maxGenerations, showSpouses }, out);
   return out.join("");
 }
 

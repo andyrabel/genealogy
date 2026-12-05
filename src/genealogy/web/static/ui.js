@@ -118,7 +118,7 @@ export function confirmModal(message, { confirmLabel = "Delete", danger = true }
 /** Search-as-you-type person picker, with an option to create a brand-new
  * person instead of choosing an existing one. Resolves to the chosen (or
  * newly created) individual id, or null if cancelled. */
-export function pickPerson({ excludeId = null, title = "Choose a person" } = {}) {
+export function pickPerson({ excludeId = null, title = "Choose a person", allowCreate = true } = {}) {
   return new Promise((resolve) => {
     const backdrop = document.createElement("div");
     backdrop.className = "modal-backdrop";
@@ -141,6 +141,7 @@ export function pickPerson({ excludeId = null, title = "Choose a person" } = {})
     `;
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
+    if (!allowCreate) modal.querySelector("#picker-create-toggle").style.display = "none";
 
     function close(result) {
       backdrop.remove();
