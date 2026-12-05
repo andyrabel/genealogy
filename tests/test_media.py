@@ -285,3 +285,15 @@ def test_person_without_media_has_empty_list(client_and_db):
     results = client.get("/api/individuals").json()["results"]
     other = next(r["id"] for r in results if r["id"] != john)
     assert client.get(f"/api/individuals/{other}").json()["media"] == []
+
+
+def test_individual_list_includes_main_photo_thumb(client_and_db):
+    client, john, first, second = client_and_db
+    results = client.get("/api/individuals", params={"page_size": 200}).json()["results"]
+    by_id = {r["id"]: r for r in results}
+    assert by_id[john]["thumb_url"] == f"/api/media/{first}/file?size=thumb"
+    assert all(r["thumb_url"] is None for r in results if r["id"] != john)
+
+    client.put(f"/api/individuals/{john}/media/{second}/primary")
+    results = client.get("/api/individuals", params={"page_size": 200}).json()["results"]
+    assert next(r for r in results if r["id"] == john)["thumb_url"] == f"/api/media/{second}/file?size=thumb"

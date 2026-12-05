@@ -16,7 +16,7 @@ export async function renderSearch(app) {
         <button id="search-btn" class="primary">Search</button>
       </div>
       <table>
-        <thead><tr><th>Name</th><th>Sex</th><th class="sortable" id="sort-birth">Birth</th><th>Death</th></tr></thead>
+        <thead><tr><th class="thumb-col"></th><th>Name</th><th>Sex</th><th class="sortable" id="sort-birth">Birth</th><th>Death</th></tr></thead>
         <tbody id="results"></tbody>
       </table>
       <div class="pagination">
@@ -54,13 +54,14 @@ export async function renderSearch(app) {
         .map(
           (r) => `
         <tr class="clickable" data-id="${r.id}">
+          <td class="thumb-col">${r.thumb_url ? `<img class="list-thumb" src="${esc(r.thumb_url)}" alt="" loading="lazy" />` : ""}</td>
           <td>${esc(r.name)}</td>
           <td>${r.sex ? `<span class="pill ${esc(r.sex)}">${esc(r.sex)}</span>` : ""}</td>
           <td>${esc(r.birth_date_raw)}</td>
           <td>${esc(r.death_date_raw)}${!r.death_date_raw && r.is_living ? '<span class="pill living">living?</span>' : ""}</td>
         </tr>`
         )
-        .join("") || `<tr><td colspan="4" class="muted">No results.</td></tr>`;
+        .join("") || `<tr><td colspan="5" class="muted">No results.</td></tr>`;
 
     tbody.querySelectorAll("tr[data-id]").forEach((tr) => {
       tr.addEventListener("click", () => {
