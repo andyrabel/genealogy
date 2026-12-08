@@ -8,6 +8,7 @@ from genealogy.db import edits
 from genealogy.web.deps import get_conn
 from genealogy.web.schemas import ChildIn, FamilyCreate, MarriageUpdate, SpouseUpdate
 from genealogy.web.serialize import individual_summary as _summary
+from genealogy.web.serialize import main_photo_ids, thumb_url
 
 router = APIRouter(prefix="/api/families", tags=["families"])
 
@@ -42,6 +43,9 @@ def _detail(conn: sqlite3.Connection, fam: sqlite3.Row) -> dict:
         ).fetchone()
         child["own_family_id"] = own_family["id"] if own_family else None
         children.append(child)
+    thumbs = main_photo_ids(conn, [c["id"] for c in children])
+    for child in children:
+        child["thumb_url"] = thumb_url(thumbs.get(child["id"]))
     return {
         "id": fam["id"],
         "xref_id": fam["xref_id"],

@@ -46,6 +46,12 @@ function focusFromQuery(container) {
   setTimeout(() => card.classList.remove("focus-flash"), 2000);
 }
 
+function listThumb(p) {
+  return p && p.thumb_url
+    ? `<a href="#/person/${p.id}"><img class="list-thumb" src="${esc(p.thumb_url)}" alt="" loading="lazy" /></a>`
+    : "";
+}
+
 function personLabel(p) {
   if (!p) return "";
   const years = [p.birth_date_raw, p.death_date_raw].filter(Boolean).join(" – ");
@@ -143,10 +149,13 @@ function renderShell(person) {
               (f) => `
           <div class="card" data-family-id="${f.family_id}" style="background:var(--bg);">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <div>
+              <div class="spouse-line">
+                ${listThumb(f.spouse)}
+                <div>
                 <strong>${f.spouse ? `<a href="#/person/${f.spouse.id}">${personLabel(f.spouse)}</a>` : '<span class="muted">no spouse recorded</span>'}</strong>
                 <div class="muted">
                   ${f.marriage_date_raw || f.marriage_place ? `Married ${esc(f.marriage_date_raw)}${f.marriage_place ? ` in ${esc(f.marriage_place)}` : ""}` : "Marriage date/place unknown"}
+                </div>
                 </div>
               </div>
               <div class="actions">
@@ -155,17 +164,18 @@ function renderShell(person) {
               </div>
             </div>
             <table style="margin-top:0.5rem;">
-              <thead><tr><th>Child</th><th></th></tr></thead>
+              <thead><tr><th class="thumb-col"></th><th>Child</th><th></th></tr></thead>
               <tbody>
                 ${f.children
                   .map(
                     (c) => `
                   <tr>
+                    <td class="thumb-col">${listThumb(c)}</td>
                     <td><a href="#/person/${c.id}">${personLabel(c)}</a></td>
                     <td class="actions"><button class="link remove-child" data-family="${f.family_id}" data-child="${c.id}">remove</button></td>
                   </tr>`
                   )
-                  .join("") || `<tr><td colspan="2" class="muted">No children recorded.</td></tr>`}
+                  .join("") || `<tr><td colspan="3" class="muted">No children recorded.</td></tr>`}
               </tbody>
             </table>
             <button class="add-child" data-family="${f.family_id}">+ Add child</button>

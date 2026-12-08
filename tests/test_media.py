@@ -309,3 +309,22 @@ def test_ancestors_chart_includes_main_photo_thumb(client_and_db):
     assert root["father"]["id"] == john
     assert root["father"]["thumb_url"] == f"/api/media/{first}/file?size=thumb"
     assert root["mother"]["thumb_url"] is None
+
+
+def test_spouse_and_child_lists_include_main_photo_thumb(client_and_db):
+    client, john, first, _ = client_and_db
+    john_url = f"/api/media/{first}/file?size=thumb"
+    john_detail = client.get(f"/api/individuals/{john}").json()
+
+    # John's own family: spouse and child have no photos.
+    (own,) = john_detail["families_as_spouse"]
+    assert own["spouse"]["thumb_url"] is None
+    assert all(c["thumb_url"] is None for c in own["children"])
+
+    # From his wife's page, John is the spouse with a photo.
+    wife = client.get(f"/api/individuals/{own['spouse']['id']}").json()
+    assert wife["families_as_spouse"][0]["spouse"]["thumb_url"] == john_url
+
+    # In his parents' family view, John is a child with a photo.
+    parents = client.get(f"/api/families/{john_detail['family_as_child']['family_id']}").json()
+    assert next(c for c in parents["children"] if c["id"] == john)["thumb_url"] == john_url

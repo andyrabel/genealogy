@@ -113,7 +113,7 @@ function renderShell(family, husbandDetail, wifeDetail) {
         </div>
         <table>
           <thead>
-            <tr><th>Name</th><th>Sex</th><th>Birth date</th><th>Birth place</th><th>Death date</th><th>Death place</th><th></th></tr>
+            <tr><th class="thumb-col"></th><th>Name</th><th>Sex</th><th>Birth date</th><th>Birth place</th><th>Death date</th><th>Death place</th><th></th></tr>
           </thead>
           <tbody>
             ${
@@ -121,6 +121,7 @@ function renderShell(family, husbandDetail, wifeDetail) {
                 .map(
                   (c) => `
               <tr>
+                <td class="thumb-col">${c.thumb_url ? `<a href="#/person/${c.id}"><img class="list-thumb" src="${esc(c.thumb_url)}" alt="" loading="lazy" /></a>` : ""}</td>
                 <td><a href="#/${c.own_family_id ? `family/${c.own_family_id}` : `person/${c.id}`}">${esc(c.name)}</a></td>
                 <td>${esc(c.sex)}</td>
                 <td>${esc(c.birth_date_raw)}</td>
@@ -130,7 +131,7 @@ function renderShell(family, husbandDetail, wifeDetail) {
                 <td class="actions"><button class="link remove-child" data-id="${c.id}">remove</button></td>
               </tr>`
                 )
-                .join("") || `<tr><td colspan="7" class="muted">No children recorded.</td></tr>`
+                .join("") || `<tr><td colspan="8" class="muted">No children recorded.</td></tr>`
             }
           </tbody>
         </table>

@@ -141,6 +141,10 @@ def get_individual(individual_id: int, conn: sqlite3.Connection = Depends(get_co
                 "children": children,
             }
         )
+    listed = [p for f in families_as_spouse for p in (f["spouse"], *f["children"]) if p]
+    thumbs = main_photo_ids(conn, [p["id"] for p in listed])
+    for p in listed:
+        p["thumb_url"] = thumb_url(thumbs.get(p["id"]))
     detail["families_as_spouse"] = families_as_spouse
 
     child_link = conn.execute(
