@@ -2,7 +2,10 @@ import { api } from "../api.js";
 import { esc } from "../ui.js";
 
 export async function renderSearch(app) {
-  const state = { q: "", surname: "", birth_from: "", birth_to: "", sort: "name", page: 1, page_size: 25 };
+  const state = {
+    q: "", surname: "", birth_from: "", birth_to: "", has_photo: false,
+    sortCol: "name", sortDir: "asc", page: 1, page_size: 25,
+  };
 
   const container = document.createElement("div");
   container.innerHTML = `
@@ -13,10 +16,17 @@ export async function renderSearch(app) {
         <input id="surname" placeholder="Surname" style="max-width:160px" />
         <input id="birth_from" placeholder="Birth year from" style="max-width:140px" />
         <input id="birth_to" placeholder="Birth year to" style="max-width:140px" />
+        <label class="checkbox-filter"><input type="checkbox" id="has_photo" /> Has photo</label>
         <button id="search-btn" class="primary">Search</button>
       </div>
       <table>
-        <thead><tr><th class="thumb-col"></th><th>Name</th><th>Sex</th><th class="sortable" id="sort-birth">Birth</th><th>Death</th></tr></thead>
+        <thead><tr>
+          <th class="thumb-col sortable" data-sort="photo" data-label="" title="Sort by photo"></th>
+          <th class="sortable" data-sort="name" data-label="Name"></th>
+          <th class="sortable" data-sort="sex" data-label="Sex"></th>
+          <th class="sortable" data-sort="birth" data-label="Birth"></th>
+          <th class="sortable" data-sort="death" data-label="Death"></th>
+        </tr></thead>
         <tbody id="results"></tbody>
       </table>
       <div class="pagination">
@@ -32,20 +42,26 @@ export async function renderSearch(app) {
   const pageInfo = container.querySelector("#page-info");
   const prevBtn = container.querySelector("#prev-page");
   const nextBtn = container.querySelector("#next-page");
-  const birthHeader = container.querySelector("#sort-birth");
+  const sortHeaders = container.querySelectorAll("th[data-sort]");
+  // First click on a column: photo shows people with photos first; others go ascending.
+  const firstDir = { photo: "desc" };
 
   function updateSortHeader() {
-    birthHeader.textContent = "Birth";
-    if (state.sort === "birth_asc") birthHeader.textContent = "Birth ▲";
-    else if (state.sort === "birth_desc") birthHeader.textContent = "Birth ▼";
+    sortHeaders.forEach((th) => {
+      const active = th.dataset.sort === state.sortCol;
+      const arrow = active ? (state.sortDir === "asc" ? " ▲" : " ▼") : "";
+      th.textContent = (th.dataset.label || (active ? "📷" : "")) + arrow;
+      th.classList.toggle("sorted", active);
+    });
   }
 
   async function load() {
-    const params = { page: state.page, page_size: state.page_size, sort: state.sort };
+    const params = { page: state.page, page_size: state.page_size, sort: `${state.sortCol}_${state.sortDir}` };
     if (state.q) params.q = state.q;
     if (state.surname) params.surname = state.surname;
     if (state.birth_from) params.birth_from = state.birth_from;
     if (state.birth_to) params.birth_to = state.birth_to;
+    if (state.has_photo) params.has_photo = "true";
 
     const data = await api.listIndividuals(params);
 
@@ -80,11 +96,13 @@ export async function renderSearch(app) {
     state.surname = container.querySelector("#surname").value.trim();
     state.birth_from = container.querySelector("#birth_from").value.trim();
     state.birth_to = container.querySelector("#birth_to").value.trim();
+    state.has_photo = container.querySelector("#has_photo").checked;
     state.page = 1;
     load();
   }
 
   container.querySelector("#search-btn").addEventListener("click", applyFiltersFromInputs);
+  container.querySelector("#has_photo").addEventListener("change", applyFiltersFromInputs);
   container.querySelectorAll(".search-row input").forEach((input) => {
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter") applyFiltersFromInputs();
@@ -98,11 +116,18 @@ export async function renderSearch(app) {
     state.page++;
     load();
   });
-  birthHeader.addEventListener("click", () => {
-    state.sort = state.sort === "birth_asc" ? "birth_desc" : "birth_asc";
-    state.page = 1;
-    updateSortHeader();
-    load();
+  sortHeaders.forEach((th) => {
+    th.addEventListener("click", () => {
+      const col = th.dataset.sort;
+      if (col === state.sortCol) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+      else {
+        state.sortCol = col;
+        state.sortDir = firstDir[col] || "asc";
+      }
+      state.page = 1;
+      updateSortHeader();
+      load();
+    });
   });
 
   updateSortHeader();

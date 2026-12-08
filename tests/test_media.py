@@ -337,3 +337,18 @@ def test_spouse_and_child_lists_include_main_photo_thumb(client_and_db):
     # In his parents' family view, John is a child with a photo.
     parents = client.get(f"/api/families/{john_detail['family_as_child']['family_id']}").json()
     assert next(c for c in parents["children"] if c["id"] == john)["thumb_url"] == john_url
+
+
+def test_list_individuals_has_photo_filter(client_and_db):
+    client, john, _, _ = client_and_db
+    body = client.get("/api/individuals", params={"has_photo": "true"}).json()
+    assert body["total"] == 1
+    assert body["results"][0]["id"] == john
+
+
+def test_list_individuals_sort_by_photo(client_and_db):
+    client, john, _, _ = client_and_db
+    first = client.get("/api/individuals", params={"sort": "photo_desc"}).json()["results"]
+    assert first[0]["id"] == john
+    last = client.get("/api/individuals", params={"sort": "photo_asc"}).json()["results"]
+    assert last[-1]["id"] == john

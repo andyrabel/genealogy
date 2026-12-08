@@ -15,12 +15,39 @@ from genealogy.web.serialize import main_photo_ids, thumb_url
 router = APIRouter(prefix="/api/individuals", tags=["individuals"])
 
 
+_HAS_PHOTO = "EXISTS (SELECT 1 FROM media_links ml WHERE ml.individual_id = individuals.id)"
+
+_NAME_ORDER = "surname IS NULL, surname {dir}, given_names IS NULL, given_names {dir}"
+
+# Sortable columns of Browse individuals; blanks always sort last.
+_SORT_COLUMNS = {
+    "photo": f"{_HAS_PHOTO} {{dir}}",
+    "name": _NAME_ORDER,
+    "sex": "sex IS NULL, sex {dir}",
+    "birth": "birth_date_sort IS NULL, birth_date_sort {dir}",
+    "death": "death_date_sort IS NULL, death_date_sort {dir}",
+}
+
+
+def _order_by(sort: str) -> str:
+    """`sort` is a column name, optionally suffixed `_asc`/`_desc` (e.g. `birth_desc`)."""
+    column, _, direction = sort.partition("_")
+    if column not in _SORT_COLUMNS:
+        column, direction = "name", "asc"
+    sql_dir = "DESC" if direction == "desc" else "ASC"
+    clause = _SORT_COLUMNS[column].format(dir=sql_dir)
+    if column != "name":
+        clause += ", " + _NAME_ORDER.format(dir="ASC")
+    return clause
+
+
 @router.get("")
 def list_individuals(
     q: str | None = None,
     surname: str | None = None,
     birth_from: str | None = None,
     birth_to: str | None = None,
+    has_photo: bool = False,
     sort: str = "name",
     page: int = 1,
     page_size: int = 50,
@@ -41,6 +68,8 @@ def list_individuals(
     if birth_to:
         clauses.append("birth_date_sort <= ?")
         params.append(birth_to)
+    if has_photo:
+        clauses.append(_HAS_PHOTO)
 
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     total = conn.execute(f"SELECT COUNT(*) FROM individuals {where}", params).fetchone()[0]
@@ -49,11 +78,7 @@ def list_individuals(
     page_size = max(1, min(page_size, 200))
     offset = (page - 1) * page_size
 
-    order_by = {
-        "name": "surname IS NULL, surname, given_names IS NULL, given_names",
-        "birth_asc": "birth_date_sort IS NULL, birth_date_sort",
-        "birth_desc": "birth_date_sort IS NULL, birth_date_sort DESC",
-    }.get(sort, "surname IS NULL, surname, given_names IS NULL, given_names")
+    order_by = _order_by(sort)
 
     rows = conn.execute(
         f"SELECT * FROM individuals {where} ORDER BY {order_by} LIMIT ? OFFSET ?",

@@ -413,3 +413,21 @@ def test_descendant_chart_generation_cap_flags_more(client):
 
 def test_descendant_chart_404(client):
     assert client.get("/api/reports/descendant-chart/999999").status_code == 404
+
+
+@pytest.mark.parametrize("column", ["name", "sex", "birth", "death"])
+def test_list_individuals_sorts_every_column(client, column):
+    key = {
+        "name": lambda r: (r["surname"] or "", r["given_names"] or ""),
+        "sex": lambda r: r["sex"],
+        "birth": lambda r: r["birth_year"],
+        "death": lambda r: r["death_year"],
+    }[column]
+    for direction in ("asc", "desc"):
+        rows = client.get("/api/individuals", params={"sort": f"{column}_{direction}"}).json()["results"]
+        assert len(rows) == 6
+        values = [key(r) for r in rows]
+        present = [v for v in values if v not in (None, "")]
+        # Blanks sort last in both directions; the rest are in order.
+        assert values[: len(present)] == present
+        assert present == sorted(present, reverse=direction == "desc")
