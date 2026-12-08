@@ -237,3 +237,70 @@ def ancestors_chart(
 
     attach_photos(tree)
     return {"root": tree, "generations": generations}
+
+
+@router.get("/descendant-chart/{individual_id}")
+def descendant_chart(
+    individual_id: int, generations: int = 3, conn: sqlite3.Connection = Depends(get_conn)
+) -> dict:
+    """Boxed descendant chart data: the root person with nested `unions`
+    (spouse + marriage + `children`) down to `generations` generations
+    (root = generation 1).
+
+    Every person and spouse carries a main-photo `thumb_url`; a person at
+    the generation cut-off whose unions have children is flagged
+    `has_more_descendants`. A person reached again through their own
+    descendants (a cycle in bad data) is not expanded a second time.
+    """
+    root = _individual_or_404(conn, individual_id)
+    generations = max(1, min(generations, MAX_ANCESTOR_GENERATIONS))
+
+    people: list[dict] = []
+    rows: dict[int, sqlite3.Row] = {root["id"]: root}
+
+    def load(pid: int) -> sqlite3.Row:
+        if pid not in rows:
+            rows[pid] = conn.execute("SELECT * FROM individuals WHERE id = ?", (pid,)).fetchone()
+        return rows[pid]
+
+    def summary(row: sqlite3.Row) -> dict:
+        node = individual_summary(row)
+        people.append(node)
+        return node
+
+    def build(row: sqlite3.Row, generation: int, ancestry: frozenset[int]) -> dict:
+        node = summary(row)
+        node["generation"] = generation
+        node["unions"] = []
+        node["has_more_descendants"] = False
+
+        fams = _unions(conn, row["id"])
+        if row["id"] in ancestry:
+            return node
+        if generation >= generations:
+            node["has_more_descendants"] = any(_children(conn, fam["id"]) for fam in fams)
+            return node
+
+        ancestry = ancestry | {row["id"]}
+        for fam in fams:
+            spouse_id = fam["wife_id"] if fam["husband_id"] == row["id"] else fam["husband_id"]
+            node["unions"].append(
+                {
+                    "family_id": fam["id"],
+                    "spouse": summary(load(spouse_id)) if spouse_id is not None else None,
+                    "marriage_date_raw": fam["marriage_date_raw"],
+                    "marriage_year": year_of(fam["marriage_date_sort"]),
+                    "marriage_place": fam["marriage_place"],
+                    "children": [
+                        build(child, generation + 1, ancestry) for child in _children(conn, fam["id"])
+                    ],
+                }
+            )
+        return node
+
+    tree = build(root, 1, frozenset())
+
+    photos = main_photo_ids(conn, list({p["id"] for p in people}))
+    for person in people:
+        person["thumb_url"] = thumb_url(photos.get(person["id"]))
+    return {"root": tree, "generations": generations}

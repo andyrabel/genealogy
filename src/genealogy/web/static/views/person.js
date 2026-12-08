@@ -72,6 +72,7 @@ function renderShell(person) {
         </div>
         <div class="actions">
           <a href="#/reports/ancestors/${person.id}"><button>Ancestor Chart</button></a>
+          <a href="#/reports/descendants/${person.id}"><button>Descendant Chart</button></a>
           <a href="#/reports/outline/${person.id}"><button>Outline Descendants</button></a>
           <a href="#/tree/${person.id}?direction=descendants"><button>Tree</button></a>
           <a href="#/reports/direct/${person.id}"><button>Direct Line</button></a>

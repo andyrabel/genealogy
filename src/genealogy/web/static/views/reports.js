@@ -2,6 +2,7 @@ import { api } from "../api.js";
 import { esc, pickPerson, showError } from "../ui.js";
 import { renderOutlineHtml, renderDirectLineHtml, DATE_MODES, DEFAULT_DATE_MODE } from "./reportViews.js";
 import { drawPedigree, PEDIGREE_DATE_MODES } from "./pedigree.js";
+import { drawDescendantChart } from "./descendantChart.js";
 
 const LAST_PERSON_KEY = "genealogy.reports.lastPerson";
 
@@ -17,6 +18,11 @@ const REPORTS = [
     key: "ancestors",
     title: "Ancestor Chart",
     description: "Pedigree chart of a person's parents, grandparents and beyond, with photos.",
+  },
+  {
+    key: "descendants",
+    title: "Descendant Chart",
+    description: "Boxed chart of a person's children, grandchildren and beyond, with spouses and photos.",
   },
   {
     key: "direct",
@@ -371,6 +377,93 @@ export async function renderAncestorReport(app, personId, query) {
     render();
   });
   for (const name of ["photos", "places", "marriage", "numbers", "colour"]) {
+    shell.toolbar.querySelector(`#opt-${name}`).addEventListener("change", (e) => {
+      opts[name] = e.target.checked;
+      render();
+    });
+  }
+}
+
+// ---- Descendant Chart -----------------------------------------------------
+
+export async function renderDescendantReport(app, personId, query) {
+  const flag = (name, dflt) => (query.has(name) ? query.get(name) === "1" : dflt);
+  const opts = {
+    gens: Math.max(2, Math.min(8, Number(query.get("gens")) || 3)),
+    dates: PEDIGREE_DATE_MODES.some((m) => m.value === query.get("dates")) ? query.get("dates") : "full",
+    photos: flag("photos", true),
+    spouses: flag("spouses", true),
+    places: flag("places", false),
+    marriage: flag("marriage", false),
+    numbers: flag("numbers", false),
+    colour: flag("colour", true),
+  };
+  const toggles = ["photos", "spouses", "places", "marriage", "numbers", "colour"];
+  const toQuery = () => ({
+    gens: opts.gens,
+    dates: opts.dates,
+    ...Object.fromEntries(toggles.map((t) => [t, opts[t] ? "1" : "0"])),
+  });
+
+  const shell = reportShell(app, { key: "descendants", personId });
+  shell.toolbar.innerHTML = `
+    ${selectHtml("opt-gens", "Generations", [2, 3, 4, 5, 6, 7, 8].map((g) => ({ value: g, label: String(g) })), opts.gens)}
+    ${selectHtml("opt-dates", "Dates", PEDIGREE_DATE_MODES, opts.dates)}
+    ${checkboxHtml("opt-photos", "Photos", opts.photos)}
+    ${checkboxHtml("opt-spouses", "Spouses", opts.spouses)}
+    ${checkboxHtml("opt-places", "Places", opts.places)}
+    ${checkboxHtml("opt-marriage", "Marriages", opts.marriage)}
+    ${checkboxHtml("opt-numbers", "d'Aboville numbers", opts.numbers)}
+    ${checkboxHtml("opt-colour", "Colour by sex", opts.colour)}
+  `;
+  shell.addPrintButton();
+
+  shell.body.innerHTML = `
+    <h2 class="report-title"></h2>
+    <p class="muted report-subtitle"></p>
+    <div class="pedigree-wrap"><svg class="pedigree-svg"></svg></div>
+    <p class="muted no-print pedigree-hint">Click a person to make them the starting person; &#9656; means there are further descendants.</p>
+  `;
+  const svg = shell.body.querySelector(".pedigree-svg");
+
+  let data = null;
+  const load = async () => {
+    try {
+      data = await api.getDescendantChart(personId, opts.gens);
+    } catch (err) {
+      showError(shell.body, err);
+      return false;
+    }
+    shell.setPersonName(data.root.name);
+    const asOf = asOfText();
+    const birthYear = data.root.birth_year ? ` ${data.root.birth_year}` : "";
+    document.title = `Descendants of ${data.root.name}${birthYear} as of ${asOf}`;
+    shell.body.querySelector(".report-title").textContent = `Descendants of ${data.root.name}`;
+    shell.body.querySelector(".report-subtitle").textContent = `as of ${asOf}`;
+    return true;
+  };
+  const render = () => {
+    drawDescendantChart(svg, data.root, {
+      ...opts,
+      onSelect: (id) => {
+        location.hash = reportHref("descendants", id, toQuery());
+      },
+    });
+    replaceQuery("descendants", personId, toQuery());
+  };
+
+  if (!(await load())) return;
+  render();
+
+  shell.toolbar.querySelector("#opt-gens").addEventListener("change", async (e) => {
+    opts.gens = Number(e.target.value);
+    if (await load()) render();
+  });
+  shell.toolbar.querySelector("#opt-dates").addEventListener("change", (e) => {
+    opts.dates = e.target.value;
+    render();
+  });
+  for (const name of toggles) {
     shell.toolbar.querySelector(`#opt-${name}`).addEventListener("change", (e) => {
       opts[name] = e.target.checked;
       render();

@@ -311,6 +311,15 @@ def test_ancestors_chart_includes_main_photo_thumb(client_and_db):
     assert root["mother"]["thumb_url"] is None
 
 
+def test_descendant_chart_includes_main_photo_thumb(client_and_db):
+    client, john, first, _ = client_and_db
+    root = client.get(f"/api/reports/descendant-chart/{john}").json()["root"]
+    assert root["thumb_url"] == f"/api/media/{first}/file?size=thumb"
+    (union,) = root["unions"]
+    assert union["spouse"]["thumb_url"] is None
+    assert union["children"][0]["thumb_url"] is None
+
+
 def test_spouse_and_child_lists_include_main_photo_thumb(client_and_db):
     client, john, first, _ = client_and_db
     john_url = f"/api/media/{first}/file?size=thumb"

@@ -9,6 +9,7 @@ import {
   renderOutlineReport,
   renderDirectLineReport,
   renderAncestorReport,
+  renderDescendantReport,
 } from "./views/reports.js";
 import { showError } from "./ui.js";
 
@@ -18,6 +19,7 @@ const REPORT_VIEWS = {
   outline: renderOutlineReport,
   direct: renderDirectLineReport,
   ancestors: renderAncestorReport,
+  descendants: renderDescendantReport,
 };
 
 function parseHash() {

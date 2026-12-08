@@ -10,22 +10,22 @@ export const PEDIGREE_DATE_MODES = [
   { value: "none", label: "None" },
 ];
 
-const LINE_H = 14;
-const PAD = 8;
-const PHOTO_W = 44;
-const PHOTO_H = 55;
-const COL_GAP = 36;
-const ROW_GAP = 10;
-const CHAR_W = 6.1; // rough average glyph width at 11px, for truncation
-const NAME_CHAR_W = 7.0; // at 12px bold
+export const LINE_H = 14;
+export const PAD = 8;
+export const PHOTO_W = 44;
+export const PHOTO_H = 55;
+export const COL_GAP = 36;
+export const ROW_GAP = 10;
+export const CHAR_W = 6.1; // rough average glyph width at 11px, for truncation
+export const NAME_CHAR_W = 7.0; // at 12px bold
 
-function truncate(text, maxChars) {
+export function truncate(text, maxChars) {
   if (!text) return "";
   return text.length <= maxChars ? text : `${text.slice(0, Math.max(maxChars - 1, 1))}…`;
 }
 
 /** Break a name onto at most two lines at a word boundary. */
-function wrapName(name, maxChars) {
+export function wrapName(name, maxChars) {
   if (name.length <= maxChars) return [name];
   const words = name.split(" ");
   let first = "";
@@ -36,7 +36,7 @@ function wrapName(name, maxChars) {
   return [first, truncate(words.join(" "), maxChars)].filter(Boolean);
 }
 
-function eventLine(label, dateRaw, year, place, opts) {
+export function eventLine(label, dateRaw, year, place, opts) {
   let date = "";
   if (opts.dates === "full") date = dateRaw || "";
   else if (opts.dates === "years") date = year || "";
@@ -44,7 +44,7 @@ function eventLine(label, dateRaw, year, place, opts) {
   return bits ? `${label} ${bits}` : "";
 }
 
-function detailLines(person, opts) {
+export function detailLines(person, opts) {
   const lines = [];
   if (opts.dates !== "none" || opts.places) {
     const b = eventLine("b.", person.birth_date_raw, person.birth_year, person.birth_place, opts);
@@ -72,6 +72,30 @@ function toHierarchy(node) {
     parents.push({ ...toHierarchy(node.mother), role: "mother", childNode: node, fatherKnown: !!node.father });
   }
   return { person: node, children: parents };
+}
+
+/** Add a portrait (or a silhouette placeholder) to each node in `nodes`.
+ * `clipId` names a rounded-rect clipPath of size w×h already in <defs>. */
+export function appendPhotos(nodes, { x, y, w, h, clipId, url }) {
+  const photo = nodes.append("g").attr("transform", `translate(${x},${y})`);
+  photo.append("rect").attr("class", "pedigree-photo-bg").attr("width", w).attr("height", h).attr("rx", 3);
+  photo
+    .filter((d) => url(d))
+    .append("image")
+    .attr("href", (d) => url(d))
+    .attr("width", w)
+    .attr("height", h)
+    .attr("preserveAspectRatio", "xMidYMin slice")
+    .attr("clip-path", `url(#${clipId})`);
+  photo
+    .filter((d) => !url(d))
+    .append("path")
+    .attr("class", "pedigree-silhouette")
+    .attr(
+      "d",
+      `M${w / 2},${h * 0.22}a${w * 0.18},${w * 0.18} 0 1,0 0.01,0Z` +
+        `M${w * 0.18},${h * 0.92}c0,-${h * 0.3} ${w * 0.64},-${h * 0.3} ${w * 0.64},0Z`
+    );
 }
 
 export function drawPedigree(svgEl, rootData, opts) {
@@ -167,28 +191,14 @@ export function drawPedigree(svgEl, rootData, opts) {
   }
 
   if (showPhotos) {
-    const photoX = PAD + (opts.colour ? 3 : 0);
-    const photo = nodes
-      .append("g")
-      .attr("transform", `translate(${photoX},${(boxH - PHOTO_H) / 2})`);
-    photo.append("rect").attr("class", "pedigree-photo-bg").attr("width", PHOTO_W).attr("height", PHOTO_H).attr("rx", 3);
-    photo
-      .filter((d) => d.data.person.thumb_url)
-      .append("image")
-      .attr("href", (d) => d.data.person.thumb_url)
-      .attr("width", PHOTO_W)
-      .attr("height", PHOTO_H)
-      .attr("preserveAspectRatio", "xMidYMin slice")
-      .attr("clip-path", "url(#pedigree-photo-clip)");
-    photo
-      .filter((d) => !d.data.person.thumb_url)
-      .append("path")
-      .attr("class", "pedigree-silhouette")
-      .attr(
-        "d",
-        `M${PHOTO_W / 2},${PHOTO_H * 0.22}a${PHOTO_W * 0.18},${PHOTO_W * 0.18} 0 1,0 0.01,0Z` +
-          `M${PHOTO_W * 0.18},${PHOTO_H * 0.92}c0,-${PHOTO_H * 0.3} ${PHOTO_W * 0.64},-${PHOTO_H * 0.3} ${PHOTO_W * 0.64},0Z`
-      );
+    appendPhotos(nodes, {
+      x: PAD + (opts.colour ? 3 : 0),
+      y: (boxH - PHOTO_H) / 2,
+      w: PHOTO_W,
+      h: PHOTO_H,
+      clipId: "pedigree-photo-clip",
+      url: (d) => d.data.person.thumb_url,
+    });
   }
 
   nodes.each(function (d) {

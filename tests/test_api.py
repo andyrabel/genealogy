@@ -370,3 +370,46 @@ def test_ancestors_chart_generation_cap_flags_more(client):
 
 def test_ancestors_chart_404(client):
     assert client.get("/api/reports/ancestors/999999").status_code == 404
+
+
+def test_descendant_chart(client):
+    grandfather_id = _individual_id(client, "@I6@")
+    resp = client.get(f"/api/reports/descendant-chart/{grandfather_id}", params={"generations": 3})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["generations"] == 3
+    root = body["root"]
+
+    assert root["name"] == "Unknown Smith"
+    assert root["generation"] == 1
+    assert root["thumb_url"] is None
+    (union,) = root["unions"]
+    assert union["spouse"] is None
+    (john,) = union["children"]
+    assert john["name"] == "John Smith"
+    assert john["generation"] == 2
+
+    (john_union,) = john["unions"]
+    assert john_union["spouse"]["name"] == "Mary Jones"
+    assert john_union["spouse"]["thumb_url"] is None
+    assert john_union["marriage_date_raw"] == "3 SEP 1876"
+    assert john_union["marriage_place"] == "Leeds, Yorkshire, England"
+    (alice,) = john_union["children"]
+    assert alice["name"] == "Alice Smith"
+    assert alice["generation"] == 3
+    assert alice["unions"] == []
+    assert alice["has_more_descendants"] is False
+
+
+def test_descendant_chart_generation_cap_flags_more(client):
+    grandfather_id = _individual_id(client, "@I6@")
+    root = client.get(
+        f"/api/reports/descendant-chart/{grandfather_id}", params={"generations": 2}
+    ).json()["root"]
+    john = root["unions"][0]["children"][0]
+    assert john["unions"] == []
+    assert john["has_more_descendants"] is True
+
+
+def test_descendant_chart_404(client):
+    assert client.get("/api/reports/descendant-chart/999999").status_code == 404
